@@ -1,0 +1,150 @@
+import express from 'express';
+import { Message } from '../models/Message.js';
+import { Activity } from '../models/Activity.js';
+import { protect } from '../middleware/auth.js';
+
+const router = express.Router();
+
+// @route   POST /api/messages
+// Send post or reply to channel
+router.post('/', protect, async (req, res) => {
+  try {
+    const { channelId, subject, text, isImportant, parentMessageId, attachments } = req.body;
+
+    if (!channelId && !parentMessageId) {
+      return res.status(400).json({ success: false, message: 'channelId or parentMessageId is required' });
+    }
+
+    if (!text || !text.trim()) {
+      return res.status(400).json({ success: false, message: 'Message text is required' });
+    }
+
+    const message = await Message.create({
+      channelId,
+      sender: req.user._id,
+      subject: subject || '',
+      text: text.trim(),
+      isImportant: !!isImportant,
+      parentMessageId: parentMessageId || null,
+      attachments: attachments || []
+    });
+
+    // If it's a thread reply, update parent's replyCount and lastReplyAt
+    if (parentMessageId) {
+      const parent = await Message.findById(parentMessageId);
+      if (parent) {
+        parent.replyCount = (parent.replyCount || 0) + 1;
+        parent.lastReplyAt = new Date();
+        await parent.save();
+
+        // Notify parent message sender if different from reply sender
+        if (parent.sender.toString() !== req.user._id.toString()) {
+          await Activity.create({
+            userId: parent.sender,
+            actor: req.user._id,
+            type: 'reply',
+            title: `${req.user.name} replied to your post`,
+            body: text.substring(0, 100),
+            link: { app: 'teams', targetId: channelId, subId: parentMessageId.toString() }
+          });
+        }
+      }
+    }
+
+    const populated = await Message.findById(message._id)
+      .populate('sender', 'name email title department avatar color role')
+      .populate('reactions.users', 'name');
+
+    // Socket.io broadcasting will be handled via req.app.get('io')
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`channel:${channelId}`).emit('message:new', populated);
+    }
+
+    res.status(201).json({ success: true, message: populated });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   PUT /api/messages/:id/reaction
+// Toggle emoji reaction
+router.put('/:id/reaction', protect, async (req, res) => {
+  try {
+    const { emoji } = req.body;
+    if (!emoji) {
+      return res.status(400).json({ success: false, message: 'Emoji is required' });
+    }
+
+    const message = await Message.findById(req.params.id);
+    if (!message) {
+      return res.status(404).json({ success: false, message: 'Message not found' });
+    }
+
+    const userId = req.user._id;
+    let existingReaction = message.reactions.find(r => r.emoji === emoji);
+
+    if (existingReaction) {
+      const uIndex = existingReaction.users.findIndex(u => u.toString() === userId.toString());
+      if (uIndex > -1) {
+        // Remove reaction
+        existingReaction.users.splice(uIndex, 1);
+        if (existingReaction.users.length === 0) {
+          message.reactions = message.reactions.filter(r => r.emoji !== emoji);
+        }
+      } else {
+        // Add reaction
+        existingReaction.users.push(userId);
+      }
+    } else {
+      message.reactions.push({
+        emoji,
+        users: [userId]
+      });
+    }
+
+    await message.save();
+
+    const populated = await Message.findById(message._id)
+      .populate('sender', 'name email title department avatar color role')
+      .populate('reactions.users', 'name');
+
+    const io = req.app.get('io');
+    if (io && message.channelId) {
+      io.to(`channel:${message.channelId}`).emit('message:updated', populated);
+    }
+
+    res.json({ success: true, message: populated });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   DELETE /api/messages/:id
+router.delete('/:id', protect, async (req, res) => {
+  try {
+    const message = await Message.findById(req.params.id);
+    if (!message) {
+      return res.status(404).json({ success: false, message: 'Message not found' });
+    }
+
+    if (message.sender.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Not authorized to delete this message' });
+    }
+
+    const channelId = message.channelId;
+    await Message.deleteMany({ parentMessageId: message._id });
+    await message.deleteOne();
+
+    const io = req.app.get('io');
+    if (io && channelId) {
+      io.to(`channel:${channelId}`).emit('message:deleted', { messageId: req.params.id });
+    }
+
+    res.json({ success: true, message: 'Message deleted' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+export default router;

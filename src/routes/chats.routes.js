@@ -1,0 +1,152 @@
+import express from 'express';
+import { Chat } from '../models/Chat.js';
+import { Message } from '../models/Message.js';
+import { User } from '../models/User.js';
+import { protect } from '../middleware/auth.js';
+
+const router = express.Router();
+
+// @route   GET /api/chats
+// List all chats for current user
+router.get('/', protect, async (req, res) => {
+  try {
+    const chats = await Chat.find({
+      participants: req.user._id
+    })
+      .populate('participants', 'name email title department avatar color status statusMessage lastActive')
+      .populate('lastMessage.sender', 'name')
+      .sort({ updatedAt: -1 });
+
+    res.json({ success: true, chats });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   POST /api/chats
+// Create or get direct chat with participant(s)
+router.post('/', protect, async (req, res) => {
+  try {
+    const { participantIds, name, type } = req.body;
+
+    if (!participantIds || !participantIds.length) {
+      return res.status(400).json({ success: false, message: 'participantIds is required' });
+    }
+
+    const allParticipants = Array.from(new Set([
+      req.user._id.toString(),
+      ...participantIds.map(id => id.toString())
+    ]));
+
+    // If direct chat between 2 users, check if one already exists
+    if (allParticipants.length === 2 && type !== 'group') {
+      const existing = await Chat.findOne({
+        type: 'direct',
+        participants: { $all: allParticipants, $size: 2 }
+      }).populate('participants', 'name email title department avatar color status statusMessage lastActive');
+
+      if (existing) {
+        return res.json({ success: true, chat: existing });
+      }
+    }
+
+    const chat = await Chat.create({
+      type: allParticipants.length > 2 || type === 'group' ? 'group' : 'direct',
+      name: name || '',
+      participants: allParticipants,
+      unreadCounts: {}
+    });
+
+    const populated = await Chat.findById(chat._id)
+      .populate('participants', 'name email title department avatar color status statusMessage lastActive');
+
+    res.status(201).json({ success: true, chat: populated });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   GET /api/chats/:chatId/messages
+// Get message history in chat
+router.get('/:chatId/messages', protect, async (req, res) => {
+  try {
+    const chat = await Chat.findOne({
+      _id: req.params.chatId,
+      participants: req.user._id
+    });
+
+    if (!chat) {
+      return res.status(404).json({ success: false, message: 'Chat not found' });
+    }
+
+    const messages = await Message.find({ chatId: chat._id })
+      .populate('sender', 'name email title department avatar color')
+      .populate('reactions.users', 'name')
+      .sort({ createdAt: 1 });
+
+    res.json({ success: true, messages });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// @route   POST /api/chats/:chatId/messages
+// Send direct chat message
+router.post('/:chatId/messages', protect, async (req, res) => {
+  try {
+    const { text, attachments } = req.body;
+    if (!text || !text.trim()) {
+      return res.status(400).json({ success: false, message: 'Message text is required' });
+    }
+
+    const chat = await Chat.findOne({
+      _id: req.params.chatId,
+      participants: req.user._id
+    });
+
+    if (!chat) {
+      return res.status(404).json({ success: false, message: 'Chat not found' });
+    }
+
+    const message = await Message.create({
+      chatId: chat._id,
+      sender: req.user._id,
+      text: text.trim(),
+      attachments: attachments || []
+    });
+
+    // Update chat last message
+    chat.lastMessage = {
+      text: text.trim(),
+      sender: req.user._id,
+      timestamp: new Date()
+    };
+    await chat.save();
+
+    const populated = await Message.findById(message._id)
+      .populate('sender', 'name email title department avatar color')
+      .populate('reactions.users', 'name');
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`chat:${chat._id}`).emit('chat:message:new', {
+        chatId: chat._id,
+        message: populated
+      });
+
+      // Also notify each participant directly
+      chat.participants.forEach(pId => {
+        io.to(`user:${pId}`).emit('chat:updated', {
+          chatId: chat._id,
+          lastMessage: chat.lastMessage
+        });
+      });
+    }
+
+    res.status(201).json({ success: true, message: populated });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+export default router;
