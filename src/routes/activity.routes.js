@@ -1,6 +1,7 @@
 import express from 'express';
 import { Activity } from '../models/Activity.js';
 import { protect } from '../middleware/auth.js';
+import { sendEmailNotification } from '../services/resendService.js';
 
 const router = express.Router();
 
@@ -53,6 +54,20 @@ router.put('/read-all', protect, async (req, res) => {
   try {
     await Activity.updateMany({ userId: req.user._id, isRead: false }, { isRead: true });
     res.json({ success: true, message: 'All activities marked as read' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+// @route   POST /api/activity/notify-email
+router.post('/notify-email', protect, async (req, res) => {
+  try {
+    const { to, subject, html, text } = req.body;
+    if (!to || !subject) {
+      return res.status(400).json({ success: false, message: 'Recipient and subject are required' });
+    }
+
+    const result = await sendEmailNotification({ to, subject, html, text });
+    res.json(result);
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

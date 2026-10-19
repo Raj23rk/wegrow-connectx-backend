@@ -16,12 +16,15 @@ const userSchema = new mongoose.Schema({
   },
   password: {
     type: String,
-    required: true,
-    minlength: 6
+    required: true
   },
   title: {
     type: String,
     default: 'Team Member'
+  },
+  designation: {
+    type: String,
+    default: ''
   },
   department: {
     type: String,
@@ -31,15 +34,17 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  employeeId: {
+    type: String,
+    default: ''
+  },
   brands: {
     type: [String],
-    enum: ['wegrow', 'skillcampus', 'bschool'],
     default: ['wegrow']
   },
   role: {
     type: String,
-    enum: ['admin', 'member'],
-    default: 'member'
+    default: 'EMPLOYEE'
   },
   phone: {
     type: String,
@@ -54,7 +59,7 @@ const userSchema = new mongoose.Schema({
     default: 0
   },
   dateOfJoining: {
-    type: String,
+    type: mongoose.Schema.Types.Mixed,
     default: ''
   },
   staffRole: {
@@ -69,9 +74,12 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  avatarUrl: {
+    type: String,
+    default: ''
+  },
   status: {
     type: String,
-    enum: ['available', 'busy', 'dnd', 'away', 'brb', 'offline'],
     default: 'available'
   },
   statusMessage: {
@@ -83,13 +91,16 @@ const userSchema = new mongoose.Schema({
     default: Date.now
   }
 }, {
-  timestamps: true
+  timestamps: true,
+  strict: false
 });
 
 userSchema.pre('save', async function(next) {
   if (!this.isModified('password')) return next();
-  const salt = await bcrypt.genSalt(10);
-  this.password = await bcrypt.hash(this.password, salt);
+  if (this.password && !this.password.startsWith('$2')) {
+    const salt = await bcrypt.genSalt(10);
+    this.password = await bcrypt.hash(this.password, salt);
+  }
   next();
 });
 
@@ -100,6 +111,26 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 userSchema.methods.toSafeObject = function() {
   const obj = this.toObject();
   delete obj.password;
+  delete obj.refreshToken;
+  delete obj.resetPasswordToken;
+  delete obj.resetPasswordExpires;
+  delete obj.bankDetails;
+
+  // Fallbacks for ConnectX UI compatibility
+  if (!obj.title && obj.designation) obj.title = obj.designation;
+  if (!obj.empId && obj.employeeId) obj.empId = obj.employeeId;
+  if (!obj.avatar && obj.avatarUrl) obj.avatar = obj.avatarUrl;
+
+  // Compute normalized role for admin guards
+  const r = (obj.role || '').toUpperCase();
+  if (r === 'ADMIN' || r === 'MD' || r === 'GM' || obj.role === 'admin') {
+    obj.role = 'admin';
+    obj.isAdmin = true;
+  } else {
+    obj.role = 'member';
+    obj.isAdmin = false;
+  }
+
   return obj;
 };
 
