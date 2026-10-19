@@ -7,7 +7,7 @@ const router = express.Router();
 // @route   GET /api/users
 router.get('/', protect, async (req, res) => {
   try {
-    const { search, brand, department } = req.query;
+    const { search, brand, department, branch } = req.query;
     const filter = {};
 
     if (brand && brand !== 'all') {
@@ -18,13 +18,19 @@ router.get('/', protect, async (req, res) => {
       filter.department = new RegExp(department, 'i');
     }
 
+    if (branch && branch !== 'all') {
+      filter.branch = new RegExp(branch, 'i');
+    }
+
     if (search) {
       filter.$or = [
         { name: new RegExp(search, 'i') },
         { email: new RegExp(search, 'i') },
         { title: new RegExp(search, 'i') },
         { department: new RegExp(search, 'i') },
-        { empId: new RegExp(search, 'i') }
+        { empId: new RegExp(search, 'i') },
+        { branch: new RegExp(search, 'i') },
+        { phone: new RegExp(search, 'i') }
       ];
     }
 

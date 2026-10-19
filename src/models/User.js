@@ -41,6 +41,26 @@ const userSchema = new mongoose.Schema({
     enum: ['admin', 'member'],
     default: 'member'
   },
+  phone: {
+    type: String,
+    default: ''
+  },
+  branch: {
+    type: String,
+    default: ''
+  },
+  baseSalary: {
+    type: Number,
+    default: 0
+  },
+  dateOfJoining: {
+    type: String,
+    default: ''
+  },
+  staffRole: {
+    type: String,
+    default: 'EMPLOYEE'
+  },
   color: {
     type: String,
     default: '#5B5FC7'

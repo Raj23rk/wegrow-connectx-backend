@@ -116,22 +116,40 @@ router.post('/update-password', protect, async (req, res) => {
 // @route   GET /api/auth/demo-accounts
 router.get('/demo-accounts', async (req, res) => {
   try {
-    const users = await User.find({
-      email: {
-        $in: [
-          'admin@wegrow.in',
-          'priya@wegrow.in',
-          'arjun@wegrow.in',
-          'kavya@skillcampus.in',
-          'rahul@bschool.in',
-          'meera@bschool.in',
-          'vikram@skillcampus.in',
-          'ananya@wegrow.in'
-        ]
-      }
-    }).select('-password');
+    const passwordMap = {
+      'admin@wegrow.in': 'Admin@123',
+      'ak45ashokkumar@gmail.com': 'WG@Aka5#Rx93',
+      'devisudalai2003@gmail.com': 'WG@Dev8!Mx39',
+      'lakshmipriya@psr.edu.in': 'WG@Lak5$Rt39',
+      'srisaigopi31@gmail.com': '12345678',
+      'ajithkumar.bba.anjac@gmail.com': 'WG@Aji4#Qx82',
+      'lakshmipriya.srbe@gmail.com': 'WG@Lak4!Qz71',
+      'jsmareeswaran47@gmail.com': 'WG@Jsm3$Qn67',
+      'muthuselvip04@gmail.com': 'WG@Mut9$Kr26',
+      'nandhakumar19052005@gmail.com': 'WG@Nan3!Vz76',
+      'pandiselvam.pps@gmail.com': 'selvaoct10',
+      'mkrv0617@gmail.com': 'MkRv@0617',
+      'kumarrk23dev@gmail.com': 'Raj@2310',
+      'www.shiekabdulla78@gmail.com': 'WG@Shi5#Qx72',
+      'sgssubhashini@gmail.com': 'WG@Sgs5#Wp84',
+      'dr.thavabalan@gmail.com': 'WG@Tha7!Nx58',
+      'vijay909232@gmail.com': 'Vijay@2004',
+      'euginrahul@gmail.com': 'WG@Eug4#Rx82',
+      'geethagurumoorthy93@gmail.com': 'WG@Gee6!Xp58',
+      'prabhu1996prabha@gmail.com': 'WG@Pra9#Tk54',
+      'sujac1991@gmail.com': 'WG@Suj4!Nx82',
+      'umarajofficial@gmail.com': 'WG@Uma8#Lp47',
+      'mfvat.vicky@gmail.com': 'WG@Mfv7#Rt42',
+      'navenn919@gmail.com': 'WG@Nav6$Qr31'
+    };
 
-    res.json({ success: true, accounts: users });
+    const users = await User.find({}).select('-password');
+    const enriched = users.map(u => ({
+      ...u.toObject(),
+      demoPassword: passwordMap[u.email] || 'Vijay@2004'
+    }));
+
+    res.json({ success: true, accounts: enriched });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
