@@ -3,6 +3,7 @@ import { Chat } from '../models/Chat.js';
 import { Message } from '../models/Message.js';
 import { User } from '../models/User.js';
 import { protect } from '../middleware/auth.js';
+import { processMentionsAndNotify } from '../services/mentionService.js';
 
 const router = express.Router();
 
@@ -142,6 +143,17 @@ router.post('/:chatId/messages', protect, async (req, res) => {
         });
       });
     }
+
+    // Process mentions and notify via Resend & in-app Activity
+    processMentionsAndNotify({
+      text: text.trim(),
+      sender: populated.sender || req.user,
+      contextType: 'chat',
+      contextName: chat.name || 'Direct Chat',
+      contextId: chat._id,
+      messageId: message._id,
+      io
+    }).catch(err => console.warn('[Mentions Error]', err.message));
 
     res.status(201).json({ success: true, message: populated });
   } catch (error) {

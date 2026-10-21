@@ -55,6 +55,7 @@ app.use('/api/chats', chatsRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/files', filesRoutes);
 app.use('/api/activity', activityRoutes);
+app.use('/api/activities', activityRoutes);
 app.use('/api/admin', adminRoutes);
 
 // Health check

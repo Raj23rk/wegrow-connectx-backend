@@ -2,6 +2,7 @@ import express from 'express';
 import { Message } from '../models/Message.js';
 import { Activity } from '../models/Activity.js';
 import { protect } from '../middleware/auth.js';
+import { processMentionsAndNotify } from '../services/mentionService.js';
 
 const router = express.Router();
 
@@ -61,6 +62,17 @@ router.post('/', protect, async (req, res) => {
       io.to(`channel:${channelId}`).emit('message:new', populated);
     }
 
+    // Process mentions and notify via Resend & in-app Activity
+    processMentionsAndNotify({
+      text: text.trim(),
+      sender: populated.sender || req.user,
+      contextType: 'teams',
+      contextName: `Channel #${channelId}`,
+      contextId: channelId,
+      messageId: message._id,
+      io
+    }).catch(err => console.warn('[Mentions Error]', err.message));
+
     res.status(201).json({ success: true, message: populated });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -110,8 +122,13 @@ router.put('/:id/reaction', protect, async (req, res) => {
       .populate('reactions.users', 'name');
 
     const io = req.app.get('io');
-    if (io && message.channelId) {
-      io.to(`channel:${message.channelId}`).emit('message:updated', populated);
+    if (io) {
+      if (message.channelId) {
+        io.to(`channel:${message.channelId}`).emit('message:updated', populated);
+      }
+      if (message.chatId) {
+        io.to(`chat:${message.chatId}`).emit('chat:message:updated', { chatId: message.chatId, message: populated });
+      }
     }
 
     res.json({ success: true, message: populated });
