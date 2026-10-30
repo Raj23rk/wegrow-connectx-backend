@@ -19,7 +19,11 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    const cleanEmail = email.toLowerCase().trim();
+    const queryEmails = [cleanEmail];
+    if (cleanEmail === 'shiekabdulla78@gmail.com') queryEmails.push('www.shiekabdulla78@gmail.com');
+    if (cleanEmail === 'www.shiekabdulla78@gmail.com') queryEmails.push('shiekabdulla78@gmail.com');
+    const user = await User.findOne({ email: { $in: queryEmails } });
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
@@ -118,7 +122,7 @@ router.get('/demo-accounts', async (req, res) => {
   try {
     const passwordMap = {
       'admin@wegrow.in': 'Admin@123',
-      'ak45ashokkumar@gmail.com': 'WG@Aka5#Rx93',
+      'ak45ashokkumar@gmail.com': 'Ashok@4577',
       'devisudalai2003@gmail.com': 'WG@Dev8!Mx39',
       'lakshmipriya@psr.edu.in': 'WG@Lak5$Rt39',
       'srisaigopi31@gmail.com': '12345678',
@@ -130,7 +134,7 @@ router.get('/demo-accounts', async (req, res) => {
       'pandiselvam.pps@gmail.com': 'selvaoct10',
       'mkrv0617@gmail.com': 'MkRv@0617',
       'kumarrk23dev@gmail.com': 'Raj@2310',
-      'www.shiekabdulla78@gmail.com': 'WG@Shi5#Qx72',
+      'www.shiekabdulla78@gmail.com': 'Shiek@26',
       'sgssubhashini@gmail.com': 'WG@Sgs5#Wp84',
       'dr.thavabalan@gmail.com': 'WG@Tha7!Nx58',
       'vijay909232@gmail.com': 'Vijay@2004',
